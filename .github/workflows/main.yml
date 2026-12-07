@@ -1,29 +1,54 @@
-name: dotnet package
+name: .NET CI-CD Pipeline
 
-on: [push]
+on:
+  push:
+    branches:
+      - main
+
+  pull_request:
+    branches:
+      - main
+
+env:
+  DOTNET_VERSION: '8.0.x'
 
 jobs:
-  build:
+  build-test-deploy:
 
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        dotnet-version: [ '3.1.x', '6.0.x' ]
 
     steps:
-      - uses: actions/checkout@v6
-      - name: Setup dotnet
+
+      # 1. Checkout code
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      # 2. Setup .NET
+      - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: ${{ matrix.dotnet-version }}
-      - name: Install dependencies
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      # 3. Restore dependencies
+      - name: Restore Dependencies
         run: dotnet restore
-      - name: Test with dotnet
-        run: dotnet test --no-restore --logger trx --results-directory "TestResults-${{ matrix.dotnet-version }}"
-      - name: Upload dotnet test results
-        uses: actions/upload-artifact@v4
+
+      # 4. Build application
+      - name: Build
+        run: dotnet build --configuration Release --no-restore
+
+      # 5. Run tests
+      - name: Run Unit Tests
+        run: dotnet test --configuration Release --no-build
+
+      # 6. Publish application
+      - name: Publish
+        run: dotnet publish -c Release -o ./publish
+
+      # 7. Deploy to Azure App Service
+      - name: Deploy to Azure
+        uses: azure/webapps-deploy@v3
         with:
-          name: dotnet-results-${{ matrix.dotnet-version }}
-          path: TestResults-${{ matrix.dotnet-version }}
-        # Use always() to always run this step to publish test results when there are test failures
-        if: ${{ always() }}
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: ./publish
